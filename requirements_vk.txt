@@ -1,0 +1,7 @@
+vkbottle
+openai
+duckduckgo-search
+apscheduler
+pytz
+requests
+python-dotenv

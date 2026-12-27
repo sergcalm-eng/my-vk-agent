@@ -1,0 +1,12 @@
+meta:
+  environment: python
+  toolchain:
+    name: pip
+    version: 3.12
+
+build:
+  requirementsPath: requirements_vk.txt
+
+run:
+  persistenceMount: /data
+  command: python vk_bot.py
