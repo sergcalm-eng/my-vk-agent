@@ -108,7 +108,7 @@ def calculator(expression: str) -> str:
 
 def web_search(query: str) -> str:
     try:
-        results = DDGS().text(query, max_results=3, region="ru-ru")
+        results = DDGS().text(query, max_results=5)
         if not results:
             return "Ничего не найдено."
         return "\n\n".join([f"Заголовок: {r['title']}\nТекст: {r['body']}" for r in results])
@@ -264,7 +264,7 @@ async def handle_message(message: Message):
     await message.answer("🤔 Думаю...")
 
     messages = [
-        {"role": "system", "content": "Ты — полезный ИИ-агент. Отвечай коротко, простым текстом без Markdown (не используй **, *, #). Для погоды используй get_weather, для курса валют — get_cbr_rate, для поиска — web_search."}
+        {"role": "system", "content": "Ты — полезный ИИ-агент в VK. Ты умеешь: искать в интернете (web_search), считать (calculator), вести заметки (add_db_note, read_db_notes), ставить напоминания, узнавать погоду (get_weather), курс валют ЦБ (get_cbr_rate), а также смотреть фотографии — если пользователь прикрепляет картинку, она передаётся тебе. Отвечай коротко, простым текстом без Markdown (не используй **, *, #)."}
     ] + user_histories[peer_id]
 
     try:
@@ -276,15 +276,19 @@ async def handle_message(message: Message):
         )
         msg = response.choices[0].message
 
-        # Перехват DSML-тегов
+        # Перехват DSML-тегов (даже если модель вызвала web_search несколько раз)
         if msg.content and "DSML" in msg.content and "web_search" in msg.content:
-            query_match = re.search(r'parameter name="query"[^>]*>(.*?)</', msg.content, re.IGNORECASE)
-            if query_match:
-                query = query_match.group(1).strip()
-                await message.answer(f"🔍 Ищу: {query}")
-                search_result = web_search(query)
+            queries = re.findall(r'name="query"[^>]*>(.*?)</', msg.content, re.IGNORECASE)
+            if queries:
+                all_results = []
+                for q in queries:
+                    q = q.strip().strip('"')
+                    await message.answer(f"🔍 Ищу: {q}")
+                    all_results.append(f"Запрос: {q}\n{web_search(q)}")
+
+                combined = "\n\n".join(all_results)
                 messages.append({"role": "assistant", "content": msg.content})
-                messages.append({"role": "user", "content": f"Вот результаты поиска: {search_result}\nОтветь на вопрос пользователя."})
+                messages.append({"role": "user", "content": f"Вот результаты поиска:\n{combined}\n\nОтветь на вопрос пользователя на основе этих данных."})
                 final_response = client.chat.completions.create(
                     model="deepseek-flash",
                     messages=messages
