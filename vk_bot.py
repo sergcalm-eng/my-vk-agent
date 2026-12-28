@@ -177,7 +177,6 @@ def get_cbr_rate(currency: str = "USD") -> str:
     except Exception as e:
         return f"Ошибка получения курса ЦБ: {e}"
 
-# web_search удалён из tools — поиск теперь ручной
 tools = [
     {"type": "function", "function": {"name": "calculator", "description": "Калькулятор", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
     {"type": "function", "function": {"name": "add_db_note", "description": "Сохранить заметку", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
@@ -244,8 +243,11 @@ async def handle_message(message: Message):
 
     # --- РУЧНОЙ ПОИСК ---
     if any(word in user_text.lower() for word in ["поищи", "найди", "погугли", "что пишут", "новости"]):
-        await message.answer(f"🔍 Ищу: {user_text}")
-        search_result = web_search(user_text)
+        query = re.sub(r'(поищи|найди|погугли|в интернете|что пишут|новости|о|про|об)\s*', '', user_text, flags=re.IGNORECASE).strip()
+        if not query or len(query) < 2:
+            query = user_text
+        await message.answer(f"🔍 Ищу: {query}")
+        search_result = web_search(query)
         await message.answer(search_result)
         return
 
