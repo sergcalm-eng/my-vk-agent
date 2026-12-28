@@ -18,7 +18,6 @@ import requests
 
 load_dotenv()
 
-# --- ПРОВЕРКА ПЕРЕМЕННЫХ ---
 VK_TOKEN = os.getenv("VK_TOKEN")
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
 
@@ -27,20 +26,15 @@ if not VK_TOKEN:
 if not DEEPSEEK_API_KEY:
     raise RuntimeError("DEEPSEEK_API_KEY не задан в .env")
 
-# --- НАСТРОЙКА DEEPSEEK ---
 client = OpenAI(
     base_url="https://api.deepseek.com",
     api_key=DEEPSEEK_API_KEY,
 )
 
-# --- НАСТРОЙКА VK ---
 bot = Bot(token=VK_TOKEN)
 
-# --- ПЛАНИРОВЩИК ЗАДАЧ ---
 scheduler = AsyncIOScheduler()
 MSK = pytz.timezone("Europe/Moscow")
-
-# Путь к базе: на ПК — notes.db, на Amvera — /data/notes.db (через переменную)
 DB_PATH = os.getenv("NOTES_DB_PATH", "notes.db")
 
 async def send_reminder(peer_id: int, text: str):
@@ -57,10 +51,8 @@ def add_reminder(peer_id: int, text: str, target_dt: datetime.datetime) -> str:
     scheduler.add_job(send_reminder, 'date', run_date=target_dt, args=[peer_id, text])
     return f"Ок, напомню {target_dt.strftime('%d.%m.%Y в %H:%M')}: '{text}'"
 
-# Память для каждого пользователя
 user_histories = defaultdict(list)
 
-# --- БАЗА ДАННЫХ ДЛЯ ЗАМЕТОК ---
 def init_notes_db():
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
@@ -98,7 +90,6 @@ def read_db_notes() -> str:
         result += f"{row[0]}. [{row[2]}] {row[1]}\n"
     return result
 
-# --- ИНСТРУМЕНТЫ АГЕНТА ---
 def calculator(expression: str) -> str:
     try:
         allowed = {k: getattr(math, k) for k in dir(math) if not k.startswith("_")}
@@ -186,8 +177,8 @@ def get_cbr_rate(currency: str = "USD") -> str:
     except Exception as e:
         return f"Ошибка получения курса ЦБ: {e}"
 
+# web_search удалён из tools — поиск теперь ручной
 tools = [
-    {"type": "function", "function": {"name": "web_search", "description": "Поиск в интернете", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
     {"type": "function", "function": {"name": "calculator", "description": "Калькулятор", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
     {"type": "function", "function": {"name": "add_db_note", "description": "Сохранить заметку", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
     {"type": "function", "function": {"name": "read_db_notes", "description": "Прочитать заметки", "parameters": {"type": "object", "properties": {}}}},
@@ -195,7 +186,6 @@ tools = [
     {"type": "function", "function": {"name": "get_cbr_rate", "description": "Курс валюты ЦБ РФ на сегодня", "parameters": {"type": "object", "properties": {"currency": {"type": "string", "description": "Код валюты: USD, EUR, CNY"}}, "required": ["currency"]}}}
 ]
 
-# --- ОБРАБОТЧИКИ VK ---
 @bot.on.message(text=["начать", "start", "привет"])
 async def cmd_start(message: Message):
     user_histories[message.peer_id].clear()
@@ -225,13 +215,11 @@ async def handle_message(message: Message):
         await message.answer("Пока я понимаю только текст и фото.")
         return
 
-    # --- 0. ПЕРЕХВАТ ВРЕМЕНИ ---
     if ("сколько" in user_text.lower() and "врем" in user_text.lower()) or ("по москве" in user_text.lower()):
         now = datetime.datetime.now(MSK)
         await message.answer(f"🕒 Сейчас {now.strftime('%H:%M:%S, %d.%m.%Y')}")
         return
 
-    # --- 1. ПЕРЕХВАТ НАПОМИНАНИЙ ---
     if "напомни" in user_text.lower():
         min_match = re.search(r'через\s*(\d+)\s*(?:минут[а-я]*|мин)\b', user_text, re.IGNORECASE)
         if min_match:
@@ -254,7 +242,13 @@ async def handle_message(message: Message):
         await message.answer("Не понял время. Скажи, например: 'Напомни через 5 минут выпить воды' или 'Напомни 2026-12-06 15:30 пойти на обед'.")
         return
 
-    # --- 2. ДИАЛОГ С DEEPSEEK ---
+    # --- РУЧНОЙ ПОИСК ---
+    if any(word in user_text.lower() for word in ["поищи", "найди", "погугли", "что пишут", "новости"]):
+        await message.answer(f"🔍 Ищу: {user_text}")
+        search_result = web_search(user_text)
+        await message.answer(search_result)
+        return
+
     user_histories[peer_id].append({"role": "user", "content": user_text})
     if len(user_histories[peer_id]) > 10:
         user_histories[peer_id] = user_histories[peer_id][-10:]
@@ -262,7 +256,7 @@ async def handle_message(message: Message):
     await message.answer("🤔 Думаю...")
 
     messages = [
-        {"role": "system", "content": "Ты — полезный ИИ-агент в VK. Ты умеешь: искать в интернете (web_search), считать (calculator), вести заметки (add_db_note, read_db_notes), ставить напоминания, узнавать погоду (get_weather), курс валют ЦБ (get_cbr_rate), а также смотреть фотографии — если пользователь прикрепляет картинку, она передаётся тебе. Отвечай коротко, простым текстом без Markdown (не используй **, *, #)."}
+        {"role": "system", "content": "Ты — полезный ИИ-агент в VK. Ты умеешь: считать (calculator), вести заметки (add_db_note, read_db_notes), ставить напоминания, узнавать погоду (get_weather), курс валют ЦБ (get_cbr_rate), а также смотреть фотографии. Поиск в интернете осуществляется отдельно по запросу пользователя. Отвечай коротко, простым текстом без Markdown (не используй **, *, #)."}
     ] + user_histories[peer_id]
 
     try:
@@ -274,37 +268,13 @@ async def handle_message(message: Message):
         )
         msg = response.choices[0].message
 
-        # Перехват DSML-тегов (учитывает несколько запросов и форматирование)
-        if msg.content and "DSML" in msg.content and "web_search" in msg.content:
-            queries = re.findall(r'name="query"[^>]*>(.*?)</\s*\|?\s*\|?\s*DSML', msg.content, re.IGNORECASE | re.DOTALL)
-            queries = [q.strip().strip('"').replace('\n', ' ') for q in queries if q.strip()]
-            if queries:
-                all_results = []
-                for q in queries:
-                    await message.answer(f"🔍 Ищу: {q}")
-                    all_results.append(f"Запрос: {q}\n{web_search(q)}")
-
-                combined = "\n\n".join(all_results)
-                messages.append({"role": "assistant", "content": msg.content})
-                messages.append({"role": "user", "content": f"Вот результаты поиска:\n{combined}\n\nОтветь на вопрос пользователя на основе этих данных."})
-                final_response = client.chat.completions.create(
-                    model="deepseek-flash",
-                    messages=messages
-                )
-                final_answer = final_response.choices[0].message.content
-                user_histories[peer_id].append({"role": "assistant", "content": final_answer})
-                await message.answer(final_answer)
-                return
-
         if msg.tool_calls:
             messages.append(msg)
             for tool_call in msg.tool_calls:
                 func_name = tool_call.function.name
                 args = json.loads(tool_call.function.arguments)
 
-                if func_name == "web_search":
-                    result = web_search(**args)
-                elif func_name == "calculator":
+                if func_name == "calculator":
                     result = calculator(**args)
                 elif func_name == "add_db_note":
                     result = add_db_note(**args)
@@ -337,7 +307,6 @@ async def handle_message(message: Message):
     except Exception as e:
         await message.answer(f"Произошла ошибка: {e}")
 
-# --- ЗАПУСК ---
 async def main():
     scheduler.start()
     print("VK-бот запущен! Нажми Ctrl+C для остановки.")
