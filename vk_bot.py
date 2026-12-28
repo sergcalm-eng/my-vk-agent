@@ -233,7 +233,6 @@ async def handle_message(message: Message):
 
     # --- 1. ПЕРЕХВАТ НАПОМИНАНИЙ ---
     if "напомни" in user_text.lower():
-        # 1. «через N минут»
         min_match = re.search(r'через\s*(\d+)\s*(?:минут[а-я]*|мин)\b', user_text, re.IGNORECASE)
         if min_match:
             minutes = int(min_match.group(1))
@@ -243,7 +242,6 @@ async def handle_message(message: Message):
             await message.answer(add_reminder(peer_id, reminder_text, target_dt))
             return
 
-        # 2. Конкретная дата «ГГГГ-ММ-ДД ЧЧ:ММ»
         date_match = re.search(r'(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})', user_text)
         if date_match:
             naive = datetime.datetime.strptime(f"{date_match.group(1)} {date_match.group(2)}", "%Y-%m-%d %H:%M")
@@ -276,13 +274,13 @@ async def handle_message(message: Message):
         )
         msg = response.choices[0].message
 
-        # Перехват DSML-тегов (даже если модель вызвала web_search несколько раз)
+        # Перехват DSML-тегов (учитывает несколько запросов и форматирование)
         if msg.content and "DSML" in msg.content and "web_search" in msg.content:
-            queries = re.findall(r'name="query"[^>]*>(.*?)</', msg.content, re.IGNORECASE)
+            queries = re.findall(r'name="query"[^>]*>(.*?)</\s*\|?\s*\|?\s*DSML', msg.content, re.IGNORECASE | re.DOTALL)
+            queries = [q.strip().strip('"').replace('\n', ' ') for q in queries if q.strip()]
             if queries:
                 all_results = []
                 for q in queries:
-                    q = q.strip().strip('"')
                     await message.answer(f"🔍 Ищу: {q}")
                     all_results.append(f"Запрос: {q}\n{web_search(q)}")
 
