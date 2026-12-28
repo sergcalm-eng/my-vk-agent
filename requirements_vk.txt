@@ -1,6 +1,6 @@
 vkbottle
 openai
-duckduckgo-search
+ddgs
 apscheduler
 pytz
 requests

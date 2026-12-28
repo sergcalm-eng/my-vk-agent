@@ -11,7 +11,7 @@ from collections import defaultdict
 from openai import OpenAI
 from dotenv import load_dotenv
 from vkbottle.bot import Bot, Message
-from duckduckgo_search import DDGS
+from ddgs import DDGS
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 import pytz
 import requests
