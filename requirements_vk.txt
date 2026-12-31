@@ -3,5 +3,6 @@ openai
 ddgs
 apscheduler
 pytz
-requests
 python-dotenv
+sqlalchemy
+httpx
